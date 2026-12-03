@@ -2,6 +2,7 @@ let clientesAgenda = [];
 let filtroAtual = 'todos';
 let suporteColunaRetorno = true;
 let toastTimer = null;
+let canalRealtimeAgenda = null;
 
 const STORAGE_RETORNOS_FALLBACK = 'meu_crm_datas_retorno_v1';
 
@@ -196,9 +197,25 @@ function setConexaoStatus(texto, corClass = 'text-[#9aa5b8]') {
   document.getElementById('modoConexao').innerHTML = `<span class="${corClass}">${texto}</span>`;
 }
 
-async function carregarAgenda() {
-  setConexaoStatus('• Sincronizando...', 'text-[#9aa5b8]');
+function aplicarDadosAgenda(rows) {
   const mapaLocal = lerRetornosLocal();
+  suporteColunaRetorno = Array.isArray(rows) && rows.length > 0 && ('data_retorno' in rows[0]);
+
+  clientesAgenda = (rows || [])
+    .filter(c => c.status !== 'Sem Resposta')
+    .map(c => ({
+      ...c,
+      tentativas: normalizarTentativas(c.tentativas),
+      data_retorno: c.data_retorno || mapaLocal[c.id] || ''
+    }));
+
+  renderizarFila();
+}
+
+async function carregarAgenda({ silencioso = false } = {}) {
+  if (!silencioso) {
+    setConexaoStatus('• Sincronizando...', 'text-[#9aa5b8]');
+  }
 
   const { data, error } = await sb
     .from('clientes')
@@ -208,21 +225,37 @@ async function carregarAgenda() {
   if (error) {
     console.error('Erro ao carregar clientes na agenda:', error);
     setConexaoStatus('• Erro de conexão', 'text-rose-400');
-    clientesAgenda = [];
-  } else {
-    setConexaoStatus('• Online', 'text-emerald-400');
-    suporteColunaRetorno = Array.isArray(data) && data.length > 0 && ('data_retorno' in data[0]);
-
-    clientesAgenda = (data || [])
-      .filter(c => c.status !== 'Sem Resposta')
-      .map(c => ({
-        ...c,
-        tentativas: normalizarTentativas(c.tentativas),
-        data_retorno: c.data_retorno || mapaLocal[c.id] || ''
-      }));
+    if (!silencioso) clientesAgenda = [];
+    renderizarFila();
+    return;
   }
 
-  renderizarFila();
+  setConexaoStatus('• Tempo real ativo', 'text-emerald-400');
+  aplicarDadosAgenda(data);
+}
+
+function assinarRealtimeAgenda() {
+  if (!sb || typeof sb.channel !== 'function' || canalRealtimeAgenda) return;
+
+  canalRealtimeAgenda = sb
+    .channel('clientes-agenda-realtime')
+    .on(
+      'postgres_changes',
+      { event: '*', schema: 'public', table: 'clientes' },
+      async (payload) => {
+        await carregarAgenda({ silencioso: true });
+        if (payload.eventType === 'INSERT') {
+          mostrarToast('Novo lead adicionado ao CRM');
+        } else if (payload.eventType === 'UPDATE') {
+          mostrarToast('Fila de retornos atualizada');
+        }
+      }
+    )
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED') {
+        setConexaoStatus('• Tempo real ativo', 'text-emerald-400');
+      }
+    });
 }
 
 function setFiltroAgenda(filtro) {
@@ -531,4 +564,11 @@ document.addEventListener('keydown', (e) => {
   }
 });
 
+window.addEventListener('beforeunload', () => {
+  if (canalRealtimeAgenda && sb && typeof sb.removeChannel === 'function') {
+    sb.removeChannel(canalRealtimeAgenda);
+  }
+});
+
 carregarAgenda();
+assinarRealtimeAgenda();

@@ -3,30 +3,6 @@
 ========================================================================
 
 
-2. Campo de "Anotações Rápidas / Histórico" no Card e Modal
-
-   - Problema: Em plano de saúde, você precisa anotar detalhes cruciais da conversa (ex.: "tem MEI há 8 meses", "quer hospital São Luiz", "3 vidas: 34, 32 e 4 anos").
-
-   - Melhoria: Adicionar uma coluna observacoes (text) no Supabase e um campo de texto rápido no modal para registrar o contexto de cada lead.
-
-
-
-3. Alarme Visual de "Esfriando" (Tempo sem Contato)
-
-   - Problema: Leads na coluna Leads ou Respondeu podem ficar parados dias sem você perceber.
-
-   - Melhoria: Calcular a diferença entre now() e a data da última tentativa (ou criado_em). Se passar de 24h sem movimentação, exibir uma borda ou etiqueta discreta de alerta no card (ex.: "Parado há 2d").
-
-
-
-4. Automação de Status na 1ª Tentativa (Leads -> Contato)
-
-   - Problema: Quando você dispara a tentativa #1 em um cliente que acabou de entrar na coluna Leads, precisa arrastar ou mudar o <select> manualmente para Contato.
-
-   - Melhoria: Dentro de marcarTentativa(), se o status atual do cliente for 'Leads' e ele acabou de marcar a primeira tentativa, mover automaticamente para 'Contato' no estado local e no Supabase.
-
-
-
 5. Mensagens Personalizadas por Etapa do Funil (não só por Tentativa)
 
    - Problema: Hoje gerarMensagemPersonalizada() usa o mesmo roteiro de prospecção fria mesmo se o cliente já estiver em Documentos ou Pós-Venda.
@@ -48,23 +24,6 @@
    - Problema: Quando o cliente chega em 10/10 tentativas sem resposta, o contador fica destacado, mas você ainda precisa abrir o <select> e escolher Sem Resposta manualmente.
 
    - Melhoria: Ao marcar a 10ª tentativa, exibir um botão rápido no card ("Encerrar s/ resposta") ou perguntar se deseja limpar o lead da base na hora.
-
-
-
-8. Filtro Rápido por Etapa e "Pendentes de Hoje"
-
-   - Problema: A busca atual filtra por texto (nome, número, e-mail), mas na visão Lista fica difícil isolar só quem ainda não teve tentativa no dia.
-
-   - Melhoria: Colocar chips de filtro rápido ao lado da barra de busca: Todos, Sem tentativa hoje, Com e-mail e filtros por status.
-
-
-
-9. Importação Rápida em Lote (Colar Lista / CSV)
-
-   - Problema: Cadastrar leads um por um pelo modal funciona para entrada avulsa, mas se você receber uma planilha ou lista de 20 leads de campanha, leva muito tempo.
-
-   - Melhoria: Um botão "Importar" no topo que abre uma caixa onde você cola Nome; WhatsApp; E-mail (ou sobe um .csv) e ele joga todos direto para a coluna Leads no Supabase.
-
 
 
 10. Sincronização em Tempo Real (Supabase Realtime) + Toast de Feedback
@@ -166,13 +125,6 @@
    - Função: Uma tela para consultar valores por faixa etária ANS (00-18, 19-23, 24-28, etc.), filtrar por operadora, coparticipação e rede hospitalar, e gerar um resumo formatado pronto para colar no WhatsApp do cliente.
 
 
-
-2. Aba / Pasta consulta-cnpj/ (Validador MEI e PME)
-
-   - Função: Um campo onde você digita o CNPJ do lead e o sistema consulta automaticamente a situação cadastral, data de abertura (avisando na hora se o MEI já tem os 6 meses mínimos exigidos pelas operadoras) e quadro societário.
-
-
-
 3. Aba / Pasta comissoes-financeiro/ (Controle de Parcelas e Estorno)
 
    - Função: Uma pasta para cadastrar os planos fechados em Pós-Venda, acompanhando o pagamento da 1ª, 2ª e 3ª mensalidade para evitar estorno de comissão e calcular exatamente quanto você tem a receber no mês.
@@ -257,6 +209,150 @@
 
 
 
-10. Sincronização em Tempo Real (Supabase Realtime) na Agenda
+20 MELHORIAS PRÁTICAS PARA A EXPERIÊNCIA MOBILE DO CRM INTEIRO
 
-    - Melhoria: Assinar o canal Realtime do Supabase no agenda-retornos/script.js para que qualquer mudança feita no painel-clientes/ em outra aba atualize os contadores e a fila automaticamente sem recarregar a página.
+========================================================================
+
+
+
+1. Menu Inferior Fixo (Bottom Navigation Bar) no Celular
+
+   - Problema: No celular, os links do cabeçalho (Painel, Follow-up, CNPJ) ficam difíceis de alcançar com o polegar e ocupam espaço horizontal precioso.
+
+   - Melhoria: Esconder a navegação do topo em telas menores que 768px (md:hidden) e fixar uma barra de navegação inferior com ícones grandes e rótulos curtos para alternar com 1 toque usando apenas o polegar.
+
+
+
+2. Scroll Horizontal com "Snap" (Imã) nas Colunas do Kanban
+
+   - Problema: Arrastar as 7 colunas do Kanban no celular deixa colunas cortadas no meio da tela, dificultando a leitura.
+
+   - Melhoria: Aplicar `scroll-snap-type: x mandatory` no container das colunas e `scroll-snap-align: center` em cada coluna para que cada etapa encaixe perfeitamente na largura da tela ao deslizar o dedo.
+
+
+
+3. Seletor de Etapa Rápido por Toque no Card (Substituindo o Drag-and-Drop no Mobile)
+
+   - Problema: Arrastar e soltar (drag-and-drop) nativo do HTML5 não funciona bem em telas touch de celulares.
+
+   - Melhoria: Exibir um botão discreto de "Mover etapa" no card mobile que abre um menu rápido na parte inferior (Bottom Sheet) para trocar o cliente de coluna com um único toque.
+
+
+
+4. Modais em Formato "Bottom Sheet" (Gaveta Inferior)
+
+   - Problema: Modais centralizados no meio da tela ficam apertados no celular e o teclado virtual frequentemente esconde os botões de "Salvar" e "Cancelar".
+
+   - Melhoria: Em telas mobile, ancorar os modais (Novo Cliente, Prévia do WhatsApp e Data de Retorno) na base da tela (`items-end`) com bordas arredondadas no topo e rolagem interna confortável.
+
+
+
+5. Botão Flutuante (FAB) para "Novo Cliente" no Canto Inferior Direito
+
+   - Problema: O botão "+ Novo cliente" no topo exige esticar o dedo até a parte superior da tela.
+
+   - Melhoria: Adicionar um botão circular flutuante no canto inferior direito (acima da barra de navegação) exclusivo para o mobile, agilizando o cadastro rápido de leads na rua.
+
+
+
+6. Área de Toque Mínima de 44x44px nas Caixinhas de Tentativas (10h às 18h)
+
+   - Problema: As 10 caixinhas de horário (`10h`, `10:50`, etc.) em grade de 5 colunas ficam muito pequenas para dedos maiores no celular, gerando cliques errados.
+
+   - Melhoria: No mobile, aumentar a altura das caixinhas para pelo menos 40px–44px e ajustar o espaçamento (gap) para evitar toques acidentais nos horários vizinhos.
+
+
+
+7. Teclado Numérico Automático (`inputmode="tel"` e `inputmode="numeric"`)
+
+   - Problema: Ao tocar nos campos de WhatsApp ou CNPJ, alguns celulares abrem o teclado alfabético completo em vez do teclado numérico grande.
+
+   - Melhoria: Garantir `inputmode="numeric"` no campo de CNPJ e `inputmode="tel"` no WhatsApp para abrir o teclado numérico gigante instantaneamente.
+
+
+
+8. Prevenção de Zoom Automático do iOS/Safari nos Inputs
+
+   - Problema: No iPhone, qualquer `<input>`, `<select>` ou `<textarea>` com `font-size` menor que `16px` faz a tela dar um zoom automático irritante ao digitar.
+
+   - Melhoria: Definir `font-size: 16px` (`text-base`) para todos os inputs em telas mobile (`@media (max-width: 768px)`), mantendo a tela estável durante a digitação.
+
+
+
+9. Visão Padrão Automática em "Lista" no Celular
+
+   - Problema: Abrir 7 colunas horizontais numa tela de 360px de largura exige muito deslize lateral logo ao entrar no sistema.
+
+   - Melhoria: Detectar telas pequenas na primeira carga (`window.innerWidth < 768`) e iniciar o `painel-clientes` automaticamente na visão de Lista (adaptada em cards verticais), deixando a troca para Colunas opcional.
+
+
+
+10. Tabela Responsiva Transformada em Cards Empilhados no Mobile
+
+    - Problema: A visão em Lista usa `<table>`, que exige rolagem horizontal constante no celular para ver e-mail, etapa e botões de ação.
+
+    - Melhoria: No mobile, transformar cada `<tr>` da tabela em um bloco vertical limpo (estilo card compacto) para que todas as informações caibam na largura da tela sem scroll lateral.
+
+
+12. Ações Rápidas de Deslizar (Swipe) na Fila da Agenda de Retornos
+
+    - Problema: Na `agenda-retornos/`, clicar nos botões pequenos de "Data retorno" ou "Chamar" em listas longas exige precisão.
+
+    - Melhoria: Permitir deslizar o card do cliente para a direita para abrir o WhatsApp direto ou para a esquerda para adiar o retorno para amanhã.
+
+
+
+13. Cabeçalho Retrátil (Auto-Hide Header) ao Rolar para Baixo
+
+    - Problema: A barra superior + barra de busca + cards de resumo ocupam quase metade da tela visível do celular antes mesmo de aparecer o primeiro cliente.
+
+    - Melhoria: Recolher suavemente a sub-barra de busca/resumo ao rolar a lista para baixo e reexibi-la ao rolar para cima, liberando área útil de leitura.
+
+
+
+14. Respeito às Áreas Seguras do Celular (`env(safe-area-inset-bottom)`)
+
+    - Problema: Em iPhones sem botão físico e Androids com navegação por gestos, a barra inferior do navegador pode cobrir toasts ou botões no rodapé.
+
+    - Melhoria: Aplicar `padding-bottom: env(safe-area-inset-bottom)` no rodapé, modais e toasts para garantir que nenhum botão fique escondido atrás da barra do sistema.
+
+
+
+15. Toast de Feedback Reposicionado no Topo no Mobile
+
+    - Problema: Um aviso toast no canto inferior direito (`bottom: 1.25rem`) fica oculto quando o teclado virtual do celular está aberto ou sobrepõe a barra de navegação inferior.
+
+    - Melhoria: Em telas mobile, exibir o toast centralizado no topo da tela (`top: 1rem`), garantindo visibilidade total mesmo com o teclado aberto.
+
+
+
+16. Cards de Resumo da Agenda em Carrossel Compacto (Horizontal)
+
+    - Problema: Os 3 cards de resumo da `agenda-retornos/` empilhados verticalmente no celular empurram a fila de prioridades para baixo da dobra da tela.
+
+    - Melhoria: Exibir os 3 indicadores em uma linha compacta com scroll horizontal suave no mobile, mantendo a fila de leads visível logo ao abrir a página.
+
+
+
+17. Botão Direto de Ligação Telefônica ao Lado do WhatsApp
+
+    - Problema: Quando o lead não responde no WhatsApp após várias tentativas no celular, você precisa copiar o número para ligar.
+
+    - Melhoria: Adicionar um ícone discreto de telefone (`href="tel:..."`) nos cards e na fila da agenda para discar com 1 toque direto pelo aparelho.
+
+
+
+18. Compartilhamento Nativo (`navigator.share`) no Resumo de CNPJ
+
+    - Problema: O botão "Copiar resumo para WhatsApp" obriga a sair do navegador, abrir o WhatsApp, procurar a conversa e colar.
+
+    - Melhoria: No mobile, usar a API nativa `navigator.share()` para abrir a folha de compartilhamento do Android/iOS e enviar o resumo do CNPJ direto para o contato ou grupo da equipe.
+
+
+
+19. Indicador Visual de Carregamento (Skeleton / Spinner) nas Consultas
+
+    - Problema: Em conexões 4G/5G instáveis na rua, o tempo de resposta do Supabase ou da BrasilAPI pode dar a sensação de que o botão travou.
+
+    - Melhoria: Exibir esqueletos de carregamento (skeleton cards) na fila e um spinner claro dentro dos botões durante requisições de rede, bloqueando cliques duplos.
+

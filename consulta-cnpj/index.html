@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0c0f14" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CRM Saúde" />
+  <link rel="manifest" href="../manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="../shared/icon.svg" />
+  <link rel="apple-touch-icon" href="../shared/icon.svg" />
   <title>Validador MEI & PME (CNPJ) - CRM</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -23,22 +31,8 @@
           <h1 class="font-semibold text-sm sm:text-base tracking-tight text-[#e6ebf2]">Validador MEI & PME</h1>
           <span id="statusConsultaCnpj" class="text-xs text-[#9aa5b8]">Pronto</span>
         </div>
+        <div id="crmNavDesktop" class="ml-2"></div>
       </div>
-
-      <nav class="flex items-center gap-1.5">
-        <a href="../painel-clientes/" class="nav-modulo-link">
-          <i class="fa-solid fa-table-columns"></i>
-          <span>Painel</span>
-        </a>
-        <a href="../agenda-retornos/" class="nav-modulo-link">
-          <i class="fa-solid fa-clock"></i>
-          <span>Follow-up</span>
-        </a>
-        <a href="../consulta-cnpj/" class="nav-modulo-link ativo">
-          <i class="fa-solid fa-building-shield"></i>
-          <span>CNPJ</span>
-        </a>
-      </nav>
     </div>
   </header>
 
@@ -47,26 +41,41 @@
 
     <!-- Campo de Busca por CNPJ -->
     <section class="cnpj-card p-4 sm:p-5">
-      <form id="formConsultaCnpj" onsubmit="consultarCnpjSubmit(event)" class="flex flex-col sm:flex-row gap-3">
-        <div class="relative flex-1">
-          <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-[#687387] text-xs"></i>
-          <input
-            type="text"
-            id="inputCnpj"
-            oninput="aoDigitarCnpj(this)"
-            placeholder="Digite ou cole o CNPJ (ex: 00.000.000/0001-00)..."
-            maxlength="18"
-            class="input-crm pl-9"
-            autocomplete="off"
-          />
+      <form id="formConsultaCnpj" onsubmit="consultarCnpjSubmit(event)" class="flex flex-col sm:flex-row gap-2.5">
+        <div class="flex items-center gap-2 flex-1">
+          <div class="relative flex-1">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-[#687387] text-xs"></i>
+            <input
+              type="text"
+              id="inputCnpj"
+              inputmode="numeric"
+              oninput="aoDigitarCnpj(this)"
+              placeholder="Digite ou cole o CNPJ (ex: 00.000.000/0001-00)..."
+              maxlength="18"
+              class="input-crm pl-9"
+              autocomplete="off"
+            />
+          </div>
+
+          <button
+            type="button"
+            id="btnColarCnpj"
+            onclick="colarEConsultarCnpj()"
+            class="btn-colar-cnpj font-medium px-3.5 py-2 rounded-lg text-xs sm:text-sm flex items-center justify-center gap-1.5 cursor-pointer shrink-0"
+            title="Colar CNPJ da área de transferência e consultar"
+          >
+            <i class="fa-regular fa-paste text-xs text-emerald-400"></i>
+            <span>Colar</span>
+          </button>
         </div>
+
         <button type="submit" id="btnConsultarCnpj" class="btn-primario font-semibold px-4 py-2 rounded-lg text-xs sm:text-sm flex items-center justify-center gap-2 cursor-pointer shrink-0">
           <i class="fa-solid fa-bolt text-xs"></i>
           <span>Consultar CNPJ</span>
         </button>
       </form>
       <p class="text-[11px] text-[#687387] mt-2">
-        Consulta automática ao completar 14 dígitos • Verifica situação cadastral, carência de 6 meses para MEI e quadro societário.
+        Toque em Colar para puxar do WhatsApp ou digite os 14 dígitos • Verifica situação, 6 meses do MEI e sócios.
       </p>
     </section>
 
@@ -84,7 +93,7 @@
 
         <!-- Estado Inicial / Vazio -->
         <div id="estadoInicialCnpj" class="py-12 text-center text-sm text-[#687387]">
-          Digite um CNPJ acima para conferir a situação cadastral, tempo de abertura e sócios.
+          Digite ou cole um CNPJ acima para conferir a situação cadastral, tempo de abertura e sócios.
         </div>
 
         <!-- Dados Principais -->
@@ -157,6 +166,12 @@
   </main>
 
   <script src="../shared/config.js"></script>
+  <script src="../shared/navbar.js"></script>
   <script src="./script.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('../sw.js').catch(() => {}));
+    }
+  </script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 let clientes = [];
-let viewAtual = 'colunas';
+let viewAtual = window.innerWidth < 768 ? 'lista' : 'colunas';
 let draggedId = null;
 let modalTentativasTemp = [];
+let cnpjBuscaTimer = null;
 
 function detectarEpocaComemorativa(data = new Date()) {
   const mes = data.getMonth() + 1;
@@ -74,11 +75,232 @@ function atualizarBadgeEpoca() {
 }
 
 function setConexaoStatus(texto, corClass = 'text-[#9aa5b8]') {
-  document.getElementById('modoConexao').innerHTML = `<span class="${corClass}">${texto}</span>`;
+  const el = document.getElementById('modoConexao');
+  if (el) el.innerHTML = `<span class="${corClass}">${texto}</span>`;
 }
 
 function normalizarTentativas(raw) {
   return Array.isArray(raw) ? raw : [];
+}
+
+// === VALIDADOR DE CNPJ + TEMPO DE ABERTURA NA FICHA ===
+function limparCnpj(valor) {
+  return String(valor || '').replace(/\D/g, '').slice(0, 14);
+}
+
+function formatarCnpj(valor) {
+  const n = limparCnpj(valor);
+  return n
+    .replace(/^(\d{2})(\d)/, '$1.$2')
+    .replace(/^(\d{2})\.(\d{3})(\d)/, '$1.$2.$3')
+    .replace(/\.(\d{3})(\d)/, '.$1/$2')
+    .replace(/(\d{4})(\d)/, '$1-$2');
+}
+
+function cnpjValidoDigitos(cnpj) {
+  const n = limparCnpj(cnpj);
+  if (n.length !== 14 || /^(\d)\1{13}$/.test(n)) return false;
+
+  const calc = (base, pesos) => {
+    let soma = 0;
+    for (let i = 0; i < base.length; i++) {
+      soma += Number(base[i]) * pesos[i];
+    }
+    const resto = soma % 11;
+    return resto < 2 ? 0 : 11 - resto;
+  };
+
+  const d1 = calc(n.slice(0, 12), [5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  const d2 = calc(n.slice(0, 12) + d1, [6, 5, 4, 3, 2, 9, 8, 7, 6, 5, 4, 3, 2]);
+  return Number(n[12]) === d1 && Number(n[13]) === d2;
+}
+
+function calcularTempoAberturaCnpj(dataStr) {
+  if (!dataStr) return null;
+  const partes = String(dataStr).split('T')[0].split('-');
+  if (partes.length !== 3) return null;
+
+  const ano = Number(partes[0]);
+  const mes = Number(partes[1]) - 1;
+  const dia = Number(partes[2]);
+  const inicio = new Date(ano, mes, dia);
+  if (Number.isNaN(inicio.getTime())) return null;
+
+  const hoje = new Date();
+  let meses = (hoje.getFullYear() - inicio.getFullYear()) * 12 + (hoje.getMonth() - inicio.getMonth());
+  if (hoje.getDate() < inicio.getDate()) meses -= 1;
+  meses = Math.max(0, meses);
+
+  const anos = Math.floor(meses / 12);
+  const restoMeses = meses % 12;
+
+  let tempoLegivel = '';
+  if (anos > 0 && restoMeses > 0) {
+    tempoLegivel = `${anos}a e ${restoMeses}m (${meses} meses)`;
+  } else if (anos > 0) {
+    tempoLegivel = `${anos} ${anos === 1 ? 'ano' : 'anos'} (${meses} meses)`;
+  } else {
+    tempoLegivel = `${meses} ${meses === 1 ? 'mês' : 'meses'}`;
+  }
+
+  return {
+    meses,
+    tempoLegivel,
+    dataFormatada: `${String(dia).padStart(2, '0')}/${String(mes + 1).padStart(2, '0')}/${ano}`
+  };
+}
+
+function renderBoxDiagnosticoCnpj(tipoClasse, htmlConteudo) {
+  const box = document.getElementById('boxDiagnosticoCnpj');
+  box.className = `rounded-lg px-3.5 py-2.5 text-xs space-y-1 ${tipoClasse}`;
+  box.innerHTML = htmlConteudo;
+  box.classList.remove('hidden');
+}
+
+function esconderBoxDiagnosticoCnpj() {
+  const box = document.getElementById('boxDiagnosticoCnpj');
+  box.classList.add('hidden');
+  box.innerHTML = '';
+}
+
+function aoDigitarCnpjFicha(input) {
+  input.value = formatarCnpj(input.value);
+  const limpo = limparCnpj(input.value);
+
+  document.getElementById('cnpjAberturaSalvo').value = '';
+  document.getElementById('cnpjTipoSalvo').value = '';
+
+  if (cnpjBuscaTimer) clearTimeout(cnpjBuscaTimer);
+
+  if (!limpo) {
+    esconderBoxDiagnosticoCnpj();
+    return;
+  }
+
+  if (limpo.length === 14) {
+    cnpjBuscaTimer = setTimeout(() => {
+      validarCnpjDaFicha();
+    }, 250);
+  }
+}
+
+async function validarCnpjDaFicha() {
+  const limpo = limparCnpj(document.getElementById('cnpj').value);
+  if (!limpo) {
+    esconderBoxDiagnosticoCnpj();
+    return;
+  }
+
+  if (!cnpjValidoDigitos(limpo)) {
+    renderBoxDiagnosticoCnpj(
+      'cnpj-diagnostico-erro',
+      `<div><i class="fa-solid fa-circle-xmark mr-1.5"></i><strong>CNPJ inválido:</strong> verifique os dígitos informados.</div>`
+    );
+    return;
+  }
+
+  renderBoxDiagnosticoCnpj(
+    'cnpj-diagnostico-alerta',
+    `<div><i class="fa-solid fa-spinner fa-spin mr-1.5"></i>Consultando situação e tempo de abertura...</div>`
+  );
+
+  try {
+    const resp = await fetch(`https://brasilapi.com.br/api/cnpj/v1/${limpo}`);
+    if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+    const dados = await resp.json();
+
+    const isMei = Boolean(dados.opcao_pelo_mei);
+    const situacao = String(dados.descricao_situacao_cadastral || 'Não informada').toUpperCase();
+    const abertura = calcularTempoAberturaCnpj(dados.data_inicio_atividade);
+
+    const rotuloAbertura = abertura
+      ? `${abertura.tempoLegivel} (aberto em ${abertura.dataFormatada})`
+      : 'Data de abertura não informada';
+
+    const rotuloTipo = isMei ? 'MEI' : 'PME';
+    document.getElementById('cnpjAberturaSalvo').value = abertura ? abertura.tempoLegivel : '';
+    document.getElementById('cnpjTipoSalvo').value = rotuloTipo;
+
+    if (situacao !== 'ATIVA') {
+      renderBoxDiagnosticoCnpj(
+        'cnpj-diagnostico-erro',
+        `<div><i class="fa-solid fa-ban mr-1.5"></i><strong>Situação: ${escapeHtml(situacao)}</strong> • ${escapeHtml(rotuloAbertura)}</div>`
+      );
+      return;
+    }
+
+    if (isMei && abertura && abertura.meses < 6) {
+      const faltam = 6 - abertura.meses;
+      renderBoxDiagnosticoCnpj(
+        'cnpj-diagnostico-alerta',
+        `<div><i class="fa-solid fa-hourglass-half mr-1.5"></i><strong>MEI abaixo de 6 meses:</strong> aberto há ${escapeHtml(abertura.tempoLegivel)} (${abertura.dataFormatada}). Faltam ${faltam} ${faltam === 1 ? 'mês' : 'meses'} para o mínimo da maioria das operadoras.</div>`
+      );
+      return;
+    }
+
+    if (isMei) {
+      renderBoxDiagnosticoCnpj(
+        'cnpj-diagnostico-ok',
+        `<div><i class="fa-solid fa-circle-check mr-1.5"></i><strong>MEI apto (6m+):</strong> aberto há ${escapeHtml(rotuloAbertura)} • Situação ${escapeHtml(situacao)}.</div>`
+      );
+      return;
+    }
+
+    renderBoxDiagnosticoCnpj(
+      'cnpj-diagnostico-ok',
+      `<div><i class="fa-solid fa-circle-check mr-1.5"></i><strong>Empresa PME ativa:</strong> aberta há ${escapeHtml(rotuloAbertura)}.</div>`
+    );
+  } catch (err) {
+    console.error('Erro ao validar CNPJ na ficha:', err);
+    renderBoxDiagnosticoCnpj(
+      'cnpj-diagnostico-erro',
+      `<div><i class="fa-solid fa-triangle-exclamation mr-1.5"></i>Não foi possível consultar a Receita agora. Tente novamente.</div>`
+    );
+  }
+}
+
+// === ALARME VISUAL DE "ESFRIANDO" (+24H SEM CONTATO) ===
+function obterUltimaMovimentacaoMs(cliente) {
+  const tentativas = normalizarTentativas(cliente.tentativas);
+  let maiorMs = cliente.criado_em ? new Date(cliente.criado_em).getTime() : 0;
+
+  tentativas.forEach(t => {
+    if (t.marcadoEm) {
+      const match = String(t.marcadoEm).match(/^(\d{2})\/(\d{2})\s+(\d{2}):(\d{2})$/);
+      if (match) {
+        const agora = new Date();
+        const ano = agora.getFullYear();
+        const mesIdx = Number(match[2]) - 1;
+        const dia = Number(match[1]);
+        const hora = Number(match[3]);
+        const min = Number(match[4]);
+        let candidato = new Date(ano, mesIdx, dia, hora, min, 0).getTime();
+        if (candidato > Date.now() + 86400000 * 7) {
+          candidato = new Date(ano - 1, mesIdx, dia, hora, min, 0).getTime();
+        }
+        if (candidato > maiorMs) maiorMs = candidato;
+      }
+    }
+  });
+
+  return maiorMs || Date.now();
+}
+
+function getInfoEsfriando(cliente) {
+  if (['Pós-Venda', 'Sem Interesse'].includes(cliente.status)) {
+    return { esfriando: false, horas: 0, rotulo: '' };
+  }
+
+  const ultimaMs = obterUltimaMovimentacaoMs(cliente);
+  const diffHoras = Math.max(0, Math.floor((Date.now() - ultimaMs) / (1000 * 60 * 60)));
+
+  if (diffHoras < 24) {
+    return { esfriando: false, horas: diffHoras, rotulo: '' };
+  }
+
+  const dias = Math.floor(diffHoras / 24);
+  const rotulo = dias >= 2 ? `Parado há ${dias}d` : `Parado há ${diffHoras}h`;
+  return { esfriando: true, horas: diffHoras, rotulo };
 }
 
 async function carregarClientes() {
@@ -108,6 +330,7 @@ function setView(view) {
   viewAtual = view;
   const isCol = view === 'colunas';
   document.getElementById('viewColunas').classList.toggle('hidden', !isCol);
+  document.getElementById('viewColunas').classList.toggle('flex', isCol);
   document.getElementById('viewLista').classList.toggle('hidden', isCol);
 
   document.getElementById('btnColunas').classList.toggle('active', isCol);
@@ -118,9 +341,17 @@ function setView(view) {
 
 function mascaraTelefone(input) {
   let v = input.value.replace(/\D/g, '');
-  v = v.replace(/^(\d{2})(\d)/g, '($1) $2');
+  v = v.replace(/^(\d{2})(\d)/, '($1) $2');
   v = v.replace(/(\d)(\d{4})$/, '$1-$2');
   input.value = v;
+}
+
+function formatarTelefoneExibicao(tel) {
+  const nums = String(tel || '').replace(/\D/g, '').slice(0, 11);
+  if (!nums) return '';
+  return nums
+    .replace(/^(\d{2})(\d)/, '($1) $2')
+    .replace(/(\d)(\d{4})$/, '$1-$2');
 }
 
 function limparNumero(tel) {
@@ -142,12 +373,158 @@ function escapeHtml(str) {
 
 function getFiltrados() {
   const termo = document.getElementById('campoBusca').value.toLowerCase().trim();
-  return clientes.filter(c =>
-    c.nome.toLowerCase().includes(termo) ||
-    (c.whatsapp || '').toLowerCase().includes(termo) ||
-    (c.email || '').toLowerCase().includes(termo) ||
-    (c.status || '').toLowerCase().includes(termo)
+  return clientes.filter(c => {
+    const bateBusca =
+      !termo ||
+      c.nome.toLowerCase().includes(termo) ||
+      (c.whatsapp || '').toLowerCase().includes(termo) ||
+      (c.email || '').toLowerCase().includes(termo) ||
+      (c.cnpj || '').toLowerCase().includes(termo) ||
+      (c.observacoes || '').toLowerCase().includes(termo) ||
+      (c.status || '').toLowerCase().includes(termo);
+
+    if (!bateBusca) return false;
+    return typeof passaNosFiltros === 'function' ? passaNosFiltros(c) : true;
+  });
+}
+
+// === IMPORTAÇÃO EM LOTE (COLAR LISTA / CSV) ===
+function abrirModalImportar() {
+  document.getElementById('textoImportacao').value = '';
+  document.getElementById('arquivoCsvImport').value = '';
+  atualizarResumoImportacao();
+  const modal = document.getElementById('modalImportar');
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  document.getElementById('textoImportacao').focus();
+}
+
+function fecharModalImportar() {
+  const modal = document.getElementById('modalImportar');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+}
+
+function lerArquivoCsvImport(event) {
+  const arquivo = event.target.files?.[0];
+  if (!arquivo) return;
+
+  const leitor = new FileReader();
+  leitor.onload = (e) => {
+    const conteudo = String(e.target?.result || '');
+    document.getElementById('textoImportacao').value = conteudo.trim();
+    atualizarResumoImportacao();
+  };
+  leitor.readAsText(arquivo, 'UTF-8');
+}
+
+function interpretarListaImportacao(textoBruto) {
+  const linhas = String(textoBruto || '')
+    .split(/\r?\n/)
+    .map(l => l.trim())
+    .filter(Boolean);
+
+  const existentesSet = new Set(
+    clientes.map(c => limparNumero(c.whatsapp)).filter(Boolean)
   );
+  const loteSet = new Set();
+
+  const validos = [];
+  let duplicados = 0;
+  let invalidos = 0;
+
+  linhas.forEach((linha, idx) => {
+    const partes = linha.includes(';')
+      ? linha.split(';')
+      : linha.includes('\t')
+        ? linha.split('\t')
+        : linha.split(',');
+
+    const nomeRaw = (partes[0] || '').replace(/^["']|["']$/g, '').trim();
+    const zapRaw = (partes[1] || '').replace(/^["']|["']$/g, '').trim();
+
+    if (idx === 0 && /nome/i.test(nomeRaw) && /(whats|zap|fone|telefone|celular)/i.test(zapRaw)) {
+      return;
+    }
+
+    const digitosZap = zapRaw.replace(/\D/g, '');
+    if (!nomeRaw || digitosZap.length < 10) {
+      invalidos += 1;
+      return;
+    }
+
+    const chaveZap = limparNumero(digitosZap);
+    if (existentesSet.has(chaveZap) || loteSet.has(chaveZap)) {
+      duplicados += 1;
+      return;
+    }
+
+    loteSet.add(chaveZap);
+    validos.push({
+      nome: nomeRaw,
+      whatsapp: formatarTelefoneExibicao(digitosZap),
+      status: 'Leads',
+      tentativas: []
+    });
+  });
+
+  return { validos, duplicados, invalidos };
+}
+
+function atualizarResumoImportacao() {
+  const texto = document.getElementById('textoImportacao').value;
+  const resumoEl = document.getElementById('resumoImportacao');
+
+  if (!texto.trim()) {
+    resumoEl.textContent = 'Cole uma lista ou envie um .CSV para conferir quantos leads serão importados.';
+    return;
+  }
+
+  const { validos, duplicados, invalidos } = interpretarListaImportacao(texto);
+  resumoEl.innerHTML =
+    `<strong class="text-emerald-400">${validos.length}</strong> prontos para importar` +
+    ` • <strong class="text-amber-300">${duplicados}</strong> duplicados ignorados` +
+    ` • <strong class="text-rose-400">${invalidos}</strong> inválidos/incompletos`;
+}
+
+async function confirmarImportacaoLote() {
+  const texto = document.getElementById('textoImportacao').value;
+  const { validos, duplicados } = interpretarListaImportacao(texto);
+
+  if (validos.length === 0) {
+    alert('Nenhum lead válido novo encontrado para importar.');
+    return;
+  }
+
+  const btn = document.getElementById('btnConfirmarImportacao');
+  btn.disabled = true;
+  btn.textContent = 'Importando...';
+
+  const { data, error } = await sb
+    .from('clientes')
+    .insert(validos)
+    .select();
+
+  btn.disabled = false;
+  btn.textContent = 'Importar para Leads';
+
+  if (error) {
+    console.error('Erro ao importar leads em lote:', error);
+    alert('Erro ao salvar os leads no Supabase. Veja o console.');
+    return;
+  }
+
+  const inseridos = (data && data.length > 0 ? data : validos).map(c => ({
+    ...c,
+    status: c.status || 'Leads',
+    tentativas: normalizarTentativas(c.tentativas)
+  }));
+
+  clientes = [...inseridos.reverse(), ...clientes];
+  renderizar();
+  fecharModalImportar();
+
+  alert(`${inseridos.length} lead(s) importado(s) para Leads${duplicados > 0 ? ` (${duplicados} duplicado(s) ignorado(s))` : ''}.`);
 }
 
 function abrirZapComMensagem(clienteId, tentativaIdx = null) {
@@ -190,23 +567,40 @@ async function marcarTentativa(clienteId, idx, forcarMarcar = false) {
   const cliente = clientes.find(c => c.id === clienteId);
   if (!cliente) return;
 
-  let lista = [...normalizarTentativas(cliente.tentativas)];
+  const tentativasAnteriores = normalizarTentativas(cliente.tentativas);
+  const tinhaTentativaAntes = tentativasAnteriores.length > 0;
+
+  let lista = [...tentativasAnteriores];
   const pos = lista.findIndex(t => t.idx === idx);
+  let marcouAgora = false;
 
   if (pos !== -1 && !forcarMarcar) {
     lista.splice(pos, 1);
   } else if (pos === -1) {
     lista.push({ idx, marcadoEm: agoraFormatado() });
+    marcouAgora = true;
   } else {
     lista[pos] = { idx, marcadoEm: agoraFormatado() };
+    marcouAgora = true;
+  }
+
+  let novoStatus = cliente.status;
+  if (marcouAgora && !tinhaTentativaAntes && cliente.status === 'Leads') {
+    novoStatus = 'Contato';
+    cliente.status = novoStatus;
   }
 
   cliente.tentativas = lista;
   renderizar();
 
+  const payload = { tentativas: lista };
+  if (novoStatus !== undefined && payload.status === undefined && cliente.status === 'Contato' && !tinhaTentativaAntes) {
+    payload.status = 'Contato';
+  }
+
   const { error } = await sb
     .from('clientes')
-    .update({ tentativas: lista })
+    .update(payload)
     .eq('id', clienteId);
 
   if (error) console.error('Erro ao salvar tentativa:', error);
@@ -250,10 +644,21 @@ function renderBoxTentativasCompacto(c) {
 }
 
 function renderizar() {
+  if (typeof renderizarBarraFiltros === 'function') {
+    renderizarBarraFiltros();
+  }
+
   const filtrados = getFiltrados();
   document.getElementById('contadorTotal').textContent = filtrados.length;
 
-  if (viewAtual === 'colunas') {
+  const isCol = viewAtual === 'colunas';
+  document.getElementById('viewColunas').classList.toggle('hidden', !isCol);
+  document.getElementById('viewColunas').classList.toggle('flex', isCol);
+  document.getElementById('viewLista').classList.toggle('hidden', isCol);
+  document.getElementById('btnColunas').classList.toggle('active', isCol);
+  document.getElementById('btnLista').classList.toggle('active', !isCol);
+
+  if (isCol) {
     renderizarColunas(filtrados);
   } else {
     renderizarLista(filtrados);
@@ -264,7 +669,11 @@ function renderizarColunas(lista) {
   const container = document.getElementById('viewColunas');
   container.innerHTML = '';
 
-  STATUS_COLUNAS.forEach(status => {
+  const colunasVisiveis = (typeof filtroEtapaAtual !== 'undefined' && filtroEtapaAtual)
+    ? [filtroEtapaAtual]
+    : STATUS_COLUNAS;
+
+  colunasVisiveis.forEach(status => {
     const cards = lista.filter(c => c.status === status);
     const badgeStyle = CORES_STATUS[status] || 'border-[#232a3b] text-[#9aa5b8] bg-[#171c28]';
 
@@ -291,7 +700,7 @@ function renderizarColunas(lista) {
       </div>
       <div class="p-2.5 space-y-2 overflow-y-auto flex-1 custom-scroll">
         ${cards.length === 0
-          ? `<div class="text-center py-8 text-xs text-[#687387]">Arraste um card para esta etapa</div>`
+          ? `<div class="text-center py-8 text-xs text-[#687387]">Nenhum lead nesta etapa</div>`
           : cards.map(c => cardHtml(c)).join('')
         }
       </div>
@@ -301,19 +710,39 @@ function renderizarColunas(lista) {
 }
 
 function cardHtml(c) {
+  const esfrio = getInfoEsfriando(c);
+  const temCnpj = Boolean(c.cnpj);
+  const infoCnpjTexto = c.cnpj
+    ? `${formatarCnpj(c.cnpj)}${c.cnpj_abertura ? ` • ${c.cnpj_abertura}` : ''}`
+    : '';
+  const notaTexto = String(c.observacoes || '').trim();
+
   return `
     <div
       draggable="true"
       ondragstart="draggedId = '${c.id}'"
-      class="kanban-card rounded-lg p-3 transition cursor-grab active:cursor-grabbing"
+      class="kanban-card ${esfrio.esfriando ? 'card-esfriando' : ''} rounded-lg p-3 transition cursor-grab active:cursor-grabbing"
     >
-      <div class="flex items-start justify-between gap-2">
-        <button onclick="abrirModal('${c.id}')" class="font-medium text-sm text-[#e6ebf2] hover:text-emerald-400 text-left truncate cursor-pointer transition">
-          ${escapeHtml(c.nome)}
-        </button>
-        <button onclick="excluirCliente('${c.id}')" class="text-[#687387] hover:text-rose-400 text-xs p-1 cursor-pointer transition" title="Excluir">
-          <i class="fa-solid fa-trash-can"></i>
-        </button>
+      <div class="flex items-start justify-between gap-1.5">
+        <div class="min-w-0 flex-1">
+          <button onclick="abrirModal('${c.id}')" class="font-medium text-sm text-[#e6ebf2] hover:text-emerald-400 text-left truncate block w-full cursor-pointer transition">
+            ${escapeHtml(c.nome)}
+          </button>
+          ${esfrio.esfriando ? `
+            <span class="badge-esfriando mt-1" title="Sem movimentação há ${esfrio.horas}h">
+              <i class="fa-solid fa-snowflake text-[9px]"></i>
+              <span>${escapeHtml(esfrio.rotulo)}</span>
+            </span>
+          ` : ''}
+        </div>
+        <div class="flex items-center gap-0.5 shrink-0">
+          <button onclick="abrirModalAnotacoes('${c.id}')" class="${notaTexto ? 'text-emerald-400' : 'text-[#687387] hover:text-emerald-400'} text-xs p-1 cursor-pointer transition" title="${notaTexto ? 'Ver / editar anotações' : 'Adicionar anotação'}">
+            <i class="fa-regular fa-note-sticky"></i>
+          </button>
+          <button onclick="excluirCliente('${c.id}')" class="text-[#687387] hover:text-rose-400 text-xs p-1 cursor-pointer transition" title="Excluir">
+            <i class="fa-solid fa-trash-can"></i>
+          </button>
+        </div>
       </div>
 
       <div class="mt-1.5 space-y-1 text-xs text-[#9aa5b8]">
@@ -321,7 +750,19 @@ function cardHtml(c) {
           <i class="fa-brands fa-whatsapp text-emerald-400/90"></i>
           <span class="text-[#cbd5e1]">${escapeHtml(c.whatsapp)}</span>
         </button>
-        ${c.email ? `<div class="truncate text-[#9aa5b8]"><i class="fa-regular fa-envelope text-[#687387] mr-1.5"></i>${escapeHtml(c.email)}</div>` : ''}
+        ${temCnpj ? `
+          <div class="pt-0.5">
+            <span class="badge-cnpj-card truncate max-w-full" title="${escapeHtml(infoCnpjTexto)}">
+              <i class="fa-solid fa-building text-[9px] text-sky-400"></i>
+              <span class="truncate">${escapeHtml(infoCnpjTexto)}</span>
+            </span>
+          </div>
+        ` : ''}
+        ${notaTexto ? `
+          <div onclick="abrirModalAnotacoes('${c.id}')" class="nota-card-box mt-1.5 cursor-pointer" title="${escapeHtml(notaTexto)}">
+            ${escapeHtml(notaTexto)}
+          </div>
+        ` : ''}
       </div>
 
       ${renderBoxTentativasCompacto(c)}
@@ -342,6 +783,8 @@ function renderizarLista(lista) {
 
   lista.forEach(c => {
     const tentativas = normalizarTentativas(c.tentativas);
+    const esfrio = getInfoEsfriando(c);
+    const notaTexto = String(c.observacoes || '').trim();
 
     const caixinhasLinha = SLOTS_TENTATIVAS.map(slot => {
       const marcada = tentativas.find(t => t.idx === slot.idx);
@@ -362,13 +805,31 @@ function renderizarLista(lista) {
       `;
     }).join('');
 
+    const cnpjColuna = c.cnpj
+      ? `<div class="text-xs text-[#cbd5e1]">${escapeHtml(formatarCnpj(c.cnpj))}</div>
+         ${c.cnpj_abertura ? `<div class="text-[11px] text-[#9aa5b8]">${escapeHtml(c.cnpj_abertura)}</div>` : ''}`
+      : '<span class="text-[#687387]">—</span>';
+
     const tr = document.createElement('tr');
     tr.className = 'hover:bg-[#171c28]/80 transition';
     tr.innerHTML = `
       <td class="py-3 px-4 font-medium text-[#e6ebf2]">
-        <button onclick="abrirModal('${c.id}')" class="hover:text-emerald-400 transition cursor-pointer text-left">
-          ${escapeHtml(c.nome)}
-        </button>
+        <div class="flex items-center gap-2 flex-wrap">
+          <button onclick="abrirModal('${c.id}')" class="hover:text-emerald-400 transition cursor-pointer text-left">
+            ${escapeHtml(c.nome)}
+          </button>
+          ${esfrio.esfriando ? `
+            <span class="badge-esfriando" title="Sem movimentação há ${esfrio.horas}h">
+              <i class="fa-solid fa-snowflake text-[9px]"></i>
+              <span>${escapeHtml(esfrio.rotulo)}</span>
+            </span>
+          ` : ''}
+        </div>
+        ${notaTexto ? `
+          <div onclick="abrirModalAnotacoes('${c.id}')" class="nota-card-box mt-1.5 max-w-[260px] font-normal cursor-pointer" title="${escapeHtml(notaTexto)}">
+            ${escapeHtml(notaTexto)}
+          </div>
+        ` : ''}
       </td>
       <td class="py-3 px-4 whitespace-nowrap">
         <button type="button" onclick="abrirZapComMensagem('${c.id}')" class="inline-flex items-center gap-1.5 text-[#cbd5e1] hover:text-emerald-400 cursor-pointer transition">
@@ -376,13 +837,13 @@ function renderizarLista(lista) {
           ${escapeHtml(c.whatsapp)}
         </button>
       </td>
+      <td class="py-3 px-4 whitespace-nowrap">${cnpjColuna}</td>
       <td class="py-3 px-4">
         <div class="flex items-center gap-1 flex-wrap">
           ${caixinhasLinha}
           <span class="ml-1.5 text-xs font-medium text-emerald-400">${tentativas.length}/10</span>
         </div>
       </td>
-      <td class="py-3 px-4 text-[#9aa5b8]">${c.email ? escapeHtml(c.email) : '<span class="text-[#687387]">—</span>'}</td>
       <td class="py-3 px-4">
         <select
           onchange="mudarStatusCliente('${c.id}', this.value)"
@@ -393,6 +854,9 @@ function renderizarLista(lista) {
         </select>
       </td>
       <td class="py-3 px-4 text-right whitespace-nowrap">
+        <button onclick="abrirModalAnotacoes('${c.id}')" class="p-1.5 ${notaTexto ? 'text-emerald-400' : 'text-[#9aa5b8] hover:text-emerald-400'} hover:bg-[#1c2231] rounded-lg cursor-pointer transition" title="${notaTexto ? 'Ver / editar anotações' : 'Adicionar anotação'}">
+          <i class="fa-regular fa-note-sticky text-xs"></i>
+        </button>
         <button onclick="abrirModal('${c.id}')" class="p-1.5 text-[#9aa5b8] hover:text-[#e6ebf2] hover:bg-[#1c2231] rounded-lg cursor-pointer transition" title="Editar">
           <i class="fa-solid fa-pen text-xs"></i>
         </button>
@@ -464,20 +928,36 @@ async function mudarStatusCliente(id, novoStatus) {
 function abrirModal(id = null) {
   document.getElementById('formCliente').reset();
   document.getElementById('clienteId').value = '';
+  document.getElementById('cnpjAberturaSalvo').value = '';
+  document.getElementById('cnpjTipoSalvo').value = '';
   document.getElementById('status').value = 'Leads';
   document.getElementById('modalTitulo').textContent = 'Novo Cliente';
   modalTentativasTemp = [];
+  esconderBoxDiagnosticoCnpj();
 
   if (id) {
     const c = clientes.find(item => item.id === id);
     if (c) {
-      document.getElementById('modalTitulo').textContent = 'Editar Ficha';
+      document.getElementById('modalTitulo').textContent = 'Ficha do Cliente';
       document.getElementById('clienteId').value = c.id;
       document.getElementById('nome').value = c.nome;
       document.getElementById('whatsapp').value = c.whatsapp;
-      document.getElementById('email').value = c.email || '';
+      document.getElementById('cnpj').value = c.cnpj ? formatarCnpj(c.cnpj) : '';
+      document.getElementById('cnpjAberturaSalvo').value = c.cnpj_abertura || '';
+      document.getElementById('cnpjTipoSalvo').value = c.cnpj_tipo || '';
       document.getElementById('status').value = c.status || 'Leads';
       modalTentativasTemp = [...normalizarTentativas(c.tentativas)];
+
+      if (c.cnpj) {
+        if (c.cnpj_abertura) {
+          renderBoxDiagnosticoCnpj(
+            'cnpj-diagnostico-ok',
+            `<div><i class="fa-solid fa-building mr-1.5"></i><strong>${escapeHtml(c.cnpj_tipo || 'CNPJ')}:</strong> aberto há ${escapeHtml(c.cnpj_abertura)}.</div>`
+          );
+        } else {
+          validarCnpjDaFicha();
+        }
+      }
     }
   }
 
@@ -500,9 +980,20 @@ async function salvarCliente(e) {
   const id = document.getElementById('clienteId').value;
   const nome = document.getElementById('nome').value.trim();
   const whatsapp = document.getElementById('whatsapp').value.trim();
-  const email = document.getElementById('email').value.trim();
+  const cnpjLimpo = limparCnpj(document.getElementById('cnpj').value);
+  const cnpjFormatado = cnpjLimpo ? formatarCnpj(cnpjLimpo) : '';
+  const cnpjAbertura = document.getElementById('cnpjAberturaSalvo').value.trim();
+  const cnpjTipo = document.getElementById('cnpjTipoSalvo').value.trim();
   const status = document.getElementById('status').value;
   const tentativas = [...modalTentativasTemp];
+
+  if (cnpjLimpo && !cnpjValidoDigitos(cnpjLimpo)) {
+    renderBoxDiagnosticoCnpj(
+      'cnpj-diagnostico-erro',
+      `<div><i class="fa-solid fa-circle-xmark mr-1.5"></i><strong>CNPJ inválido:</strong> corrija ou apague o campo antes de salvar.</div>`
+    );
+    return;
+  }
 
   const numeroLimpo = limparNumero(whatsapp);
   const duplicado = clientes.find(c => c.id !== id && limparNumero(c.whatsapp) === numeroLimpo);
@@ -523,20 +1014,30 @@ async function salvarCliente(e) {
     return;
   }
 
+  const dadosPayload = {
+    nome,
+    whatsapp,
+    cnpj: cnpjFormatado,
+    cnpj_abertura: cnpjAbertura,
+    cnpj_tipo: cnpjTipo,
+    status,
+    tentativas
+  };
+
   if (id) {
     const idx = clientes.findIndex(c => c.id === id);
     if (idx !== -1) {
-      clientes[idx] = { ...clientes[idx], nome, whatsapp, email, status, tentativas };
+      clientes[idx] = { ...clientes[idx], ...dadosPayload };
     }
     const { error } = await sb
       .from('clientes')
-      .update({ nome, whatsapp, email, status, tentativas })
+      .update(dadosPayload)
       .eq('id', id);
     if (error) console.error('Erro ao atualizar cliente:', error);
   } else {
     const { data, error } = await sb
       .from('clientes')
-      .insert([{ nome, whatsapp, email, status, tentativas }])
+      .insert([dadosPayload])
       .select()
       .single();
 
@@ -563,6 +1064,7 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     fecharModal();
     fecharModalZap();
+    fecharModalImportar();
   }
 });
 

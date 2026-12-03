@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0c0f14" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CRM Saúde" />
+  <link rel="manifest" href="../manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="../shared/icon.svg" />
+  <link rel="apple-touch-icon" href="../shared/icon.svg" />
   <title>Agenda & Retornos do Dia - CRM</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -23,18 +31,8 @@
           <h1 class="font-semibold text-sm sm:text-base tracking-tight text-[#e6ebf2]">Agenda de Retornos</h1>
           <span id="modoConexao" class="text-xs text-[#9aa5b8]">Conectando...</span>
         </div>
+        <div id="crmNavDesktop" class="ml-2"></div>
       </div>
-
-      <nav class="flex items-center gap-1.5">
-        <a href="../painel-clientes/" class="nav-modulo-link">
-          <i class="fa-solid fa-table-columns"></i>
-          <span>Painel</span>
-        </a>
-        <a href="../agenda-retornos/" class="nav-modulo-link ativo">
-          <i class="fa-solid fa-clock"></i>
-          <span>Follow-up</span>
-        </a>
-      </nav>
     </div>
   </header>
 
@@ -218,6 +216,12 @@
   </div>
 
   <script src="../shared/config.js"></script>
+  <script src="../shared/navbar.js"></script>
   <script src="./script.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('../sw.js').catch(() => {}));
+    }
+  </script>
 </body>
 </html>

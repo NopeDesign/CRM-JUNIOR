@@ -15,6 +15,18 @@ function formatarCnpj(valor) {
     .replace(/(\d{4})(\d)/, '$1-$2');
 }
 
+function extrairCnpjDoTexto(texto) {
+  const str = String(texto || '');
+  // Procura padrão formatado XX.XXX.XXX/XXXX-XX primeiro
+  const matchFormatado = str.match(/\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}/);
+  if (matchFormatado) return limparCnpj(matchFormatado[0]);
+
+  // Se não achar formatado, pega os primeiros 14 dígitos
+  const apenasDigitos = str.replace(/\D/g, '');
+  if (apenasDigitos.length >= 14) return apenasDigitos.slice(0, 14);
+  return limparCnpj(str);
+}
+
 function cnpjValido(cnpj) {
   const n = limparCnpj(cnpj);
   if (n.length !== 14 || /^(\d)\1{13}$/.test(n)) return false;
@@ -78,6 +90,34 @@ function setStatusCnpj(texto, corClass = 'text-[#9aa5b8]') {
   document.getElementById('statusConsultaCnpj').innerHTML = `<span class="${corClass}">${texto}</span>`;
 }
 
+async function colarEConsultarCnpj() {
+  const input = document.getElementById('inputCnpj');
+  if (!navigator.clipboard || typeof navigator.clipboard.readText !== 'function') {
+    input.focus();
+    setStatusCnpj('• Toque e cole no campo', 'text-amber-300');
+    return;
+  }
+
+  try {
+    const textoClipboard = await navigator.clipboard.readText();
+    const extraido = extrairCnpjDoTexto(textoClipboard);
+
+    if (!extraido) {
+      setStatusCnpj('• Nenhum CNPJ copiado', 'text-amber-300');
+      exibirBanner('alerta-mei-pendente', 'fa-solid fa-clipboard', 'Não encontrei um CNPJ no texto copiado.');
+      return;
+    }
+
+    if (autoBuscaTimer) clearTimeout(autoBuscaTimer);
+    input.value = formatarCnpj(extraido);
+    await executarConsultaCnpj(extraido);
+  } catch (err) {
+    console.warn('Permissão de clipboard bloqueada ou indisponível:', err);
+    input.focus();
+    setStatusCnpj('• Permita colar ou cole no campo', 'text-amber-300');
+  }
+}
+
 function aoDigitarCnpj(input) {
   input.value = formatarCnpj(input.value);
   const limpo = limparCnpj(input.value);
@@ -104,7 +144,9 @@ async function executarConsultaCnpj(cnpjLimpo) {
   }
 
   const btn = document.getElementById('btnConsultarCnpj');
+  const btnColar = document.getElementById('btnColarCnpj');
   btn.disabled = true;
+  if (btnColar) btnColar.disabled = true;
   setStatusCnpj('• Consultando Receita...', 'text-amber-300');
 
   try {
@@ -125,6 +167,7 @@ async function executarConsultaCnpj(cnpjLimpo) {
     );
   } finally {
     btn.disabled = false;
+    if (btnColar) btnColar.disabled = false;
   }
 }
 

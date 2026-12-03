@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 708 708" width="708" height="708">
+  <title>Ícone de perfil</title>
+  <rect width="708" height="708" rx="154" fill="#080b0f"/>
+  <rect x="28" y="28" width="652" height="652" rx="132" fill="#0b0e12" stroke="#064e3b" stroke-width="11"/>
+  <circle cx="354" cy="291" r="116" fill="#10b981"/>
+  <path d="M180 515
+           C196 443 254 402 306 389
+           C321 382 337 378 354 378
+           C371 378 387 382 402 389
+           C454 402 512 443 528 515
+           Z" fill="#10b981"/>
+  <circle cx="537" cy="188" r="44" fill="#34d399"/>
+</svg>

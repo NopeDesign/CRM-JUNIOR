@@ -3,6 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0c0f14" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="CRM Saúde" />
+  <link rel="manifest" href="../manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="../shared/icon.svg" />
+  <link rel="apple-touch-icon" href="../shared/icon.svg" />
   <title>Painel de Clientes - CRM</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -14,20 +22,21 @@
 
   <!-- Topbar -->
   <header class="painel-header backdrop-blur sticky top-0 z-20">
-    <div class="max-w-[1680px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3">
-        <div class="w-8 h-8 rounded-lg painel-icone-topo flex items-center justify-center text-sm">
+    <div class="max-w-[1680px] mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg painel-icone-topo flex items-center justify-center text-sm shrink-0">
           <i class="fa-solid fa-users"></i>
         </div>
-        <div class="flex items-center gap-2.5">
-          <h1 class="font-semibold text-sm sm:text-base tracking-tight text-[#e6ebf2]">Painel de Clientes</h1>
-          <span id="modoConexao" class="text-xs text-[#9aa5b8]">Conectando...</span>
+        <div class="flex items-center gap-2 min-w-0">
+          <h1 class="font-semibold text-sm sm:text-base tracking-tight text-[#e6ebf2] truncate">Painel de Clientes</h1>
+          <span id="modoConexao" class="hidden sm:inline text-xs text-[#9aa5b8]">Conectando...</span>
         </div>
+        <div id="crmNavDesktop" class="ml-2"></div>
       </div>
 
-      <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-1.5 sm:gap-2.5 shrink-0">
         <div class="seletor-view p-0.5 rounded-lg flex items-center text-xs">
-          <button id="btnColunas" onclick="setView('colunas')" class="btn-view active">
+          <button id="btnColunas" onclick="setView('colunas')" class="btn-view">
             <i class="fa-solid fa-table-columns"></i>
             <span class="hidden sm:inline">Colunas</span>
           </button>
@@ -37,7 +46,12 @@
           </button>
         </div>
 
-        <button onclick="abrirModal()" class="btn-primario font-semibold px-3.5 py-1.5 rounded-lg text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer">
+        <button type="button" onclick="abrirModalImportar()" class="px-2.5 sm:px-3 py-1.5 rounded-lg text-xs sm:text-sm font-medium bg-[#171c28] hover:bg-[#1c2231] text-[#e6ebf2] border border-[#232a3b] flex items-center gap-1.5 cursor-pointer transition">
+          <i class="fa-solid fa-file-import text-xs text-emerald-400"></i>
+          <span class="hidden sm:inline">Importar</span>
+        </button>
+
+        <button onclick="abrirModal()" class="btn-primario font-semibold px-3 sm:px-3.5 py-1.5 rounded-lg text-xs sm:text-sm flex items-center gap-1.5 cursor-pointer">
           <i class="fa-solid fa-plus text-xs"></i>
           <span>Novo cliente</span>
         </button>
@@ -45,41 +59,46 @@
     </div>
   </header>
 
-  <!-- Sub-barra Busca e Resumo -->
-  <div class="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-4 pb-3 flex flex-wrap items-center justify-between gap-3">
-    <div class="relative flex-1 min-w-[240px] max-w-md">
-      <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-[#687387] text-xs"></i>
-      <input
-        type="text"
-        id="campoBusca"
-        oninput="renderizar()"
-        placeholder="Buscar por nome, WhatsApp ou e-mail..."
-        class="input-crm pl-9"
-      />
+  <!-- Sub-barra Busca, Resumo e Chips de Filtro Rápido -->
+  <div class="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-3.5 pb-3 space-y-2.5">
+    <div class="flex flex-wrap items-center justify-between gap-2.5">
+      <div class="relative flex-1 min-w-[220px] max-w-md">
+        <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-[#687387] text-xs"></i>
+        <input
+          type="text"
+          id="campoBusca"
+          oninput="renderizar()"
+          placeholder="Buscar por nome, WhatsApp, CNPJ ou anotação..."
+          class="input-crm pl-9"
+        />
+      </div>
+
+      <div class="text-xs text-[#9aa5b8] flex flex-wrap items-center gap-2">
+        <span>Exibindo: <strong id="contadorTotal" class="text-[#e6ebf2] font-semibold">0</strong></span>
+        <span class="text-[#232a3b]">•</span>
+        <span id="badgeEpoca" class="badge-epoca px-2 py-0.5 rounded-md font-medium"></span>
+        <span class="hidden sm:inline text-[#232a3b]">•</span>
+        <span class="hidden sm:inline text-[#9aa5b8]"><i class="fa-solid fa-circle-info text-[#687387] mr-1"></i>"Sem Resposta" remove o registro</span>
+      </div>
     </div>
 
-    <div class="text-xs text-[#9aa5b8] flex flex-wrap items-center gap-2.5">
-      <span>Clientes ativos: <strong id="contadorTotal" class="text-[#e6ebf2] font-semibold">0</strong></span>
-      <span class="text-[#232a3b]">•</span>
-      <span id="badgeEpoca" class="badge-epoca px-2 py-0.5 rounded-md font-medium"></span>
-      <span class="text-[#232a3b]">•</span>
-      <span class="text-[#9aa5b8]"><i class="fa-solid fa-circle-info text-[#687387] mr-1"></i>"Sem Resposta" remove o registro</span>
-    </div>
+    <!-- Chips de Filtro Rápido (Todos, Sem tentativa hoje, Com e-mail, Com CNPJ e Etapas) -->
+    <div id="barraFiltrosRapidos" class="barra-filtros-scroll custom-scroll" role="toolbar" aria-label="Filtros rápidos"></div>
   </div>
 
   <!-- Área Principal -->
   <main class="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pb-8 flex-1">
-    <div id="viewColunas" class="flex gap-3.5 overflow-x-auto pb-4 items-start min-h-[540px] custom-scroll"></div>
+    <div id="viewColunas" class="hidden gap-3.5 overflow-x-auto pb-4 items-start min-h-[540px] custom-scroll"></div>
 
-    <div id="viewLista" class="hidden painel-surface rounded-xl overflow-hidden">
+    <div id="viewLista" class="painel-surface rounded-xl overflow-hidden">
       <div class="overflow-x-auto custom-scroll">
         <table class="w-full text-left border-collapse">
           <thead>
             <tr class="border-b border-[#232a3b] bg-[#0e121a] text-[11px] uppercase tracking-wider text-[#9aa5b8]">
               <th class="py-3 px-4 font-medium">Cliente</th>
               <th class="py-3 px-4 font-medium">WhatsApp</th>
+              <th class="py-3 px-4 font-medium">CNPJ / Abertura</th>
               <th class="py-3 px-4 font-medium">Tentativas Zap (10h–18h)</th>
-              <th class="py-3 px-4 font-medium">E-mail</th>
               <th class="py-3 px-4 font-medium">Etapa</th>
               <th class="py-3 px-4 font-medium text-right">Ações</th>
             </tr>
@@ -93,11 +112,61 @@
     </div>
   </main>
 
-  <!-- Modal Ficha -->
+  <!-- Modal Importar em Lote -->
+  <div id="modalImportar" class="fixed inset-0 bg-black/75 backdrop-blur-[2px] hidden items-center justify-center p-4 z-50">
+    <div class="modal-caixa rounded-xl w-full max-w-xl p-6 shadow-2xl max-h-[92vh] overflow-y-auto custom-scroll">
+      <div class="flex items-center justify-between mb-4 pb-3 border-b border-[#232a3b]">
+        <div>
+          <h2 class="text-base font-semibold text-[#e6ebf2]">Importar Leads em Lote</h2>
+          <p class="text-xs text-[#9aa5b8] mt-0.5">Entram direto na coluna <strong class="text-emerald-400">Leads</strong> sem duplicar WhatsApp</p>
+        </div>
+        <button onclick="fecharModalImportar()" class="text-[#9aa5b8] hover:text-[#e6ebf2] cursor-pointer p-1">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <div class="space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-2 bg-[#0e121a] border border-[#232a3b] rounded-lg px-3.5 py-2.5 text-xs text-[#9aa5b8]">
+          <span>Formato por linha: <strong class="text-[#e6ebf2]">Nome; WhatsApp</strong></span>
+          <label class="px-2.5 py-1 rounded-md bg-[#171c28] hover:bg-[#1c2231] text-[#e6ebf2] border border-[#232a3b] cursor-pointer transition inline-flex items-center gap-1.5">
+            <i class="fa-solid fa-file-csv text-emerald-400"></i>
+            <span>Carregar .CSV</span>
+            <input type="file" id="arquivoCsvImport" accept=".csv,.txt" onchange="lerArquivoCsvImport(event)" class="hidden" />
+          </label>
+        </div>
+
+        <div>
+          <label class="block text-xs font-medium text-[#9aa5b8] mb-1.5">Lista de leads</label>
+          <textarea
+            id="textoImportacao"
+            rows="7"
+            oninput="atualizarResumoImportacao()"
+            placeholder="Ana Paula; (11) 98888-7777&#10;Marcos Silva; 11977776666&#10;Carla Souza; (11) 96666-5555"
+            class="input-crm resize-none custom-scroll font-mono text-xs leading-relaxed"
+          ></textarea>
+        </div>
+
+        <div id="resumoImportacao" class="text-xs text-[#9aa5b8] bg-[#0e121a] border border-[#232a3b] rounded-lg px-3.5 py-2">
+          Cole uma lista ou envie um .CSV para conferir quantos leads serão importados.
+        </div>
+
+        <div class="flex items-center justify-end gap-2 pt-3 border-t border-[#232a3b]">
+          <button type="button" onclick="fecharModalImportar()" class="px-4 py-2 rounded-lg text-xs font-medium text-[#9aa5b8] hover:text-[#e6ebf2] hover:bg-[#171c28] cursor-pointer transition">
+            Cancelar
+          </button>
+          <button type="button" id="btnConfirmarImportacao" onclick="confirmarImportacaoLote()" class="btn-primario font-semibold px-4 py-2 rounded-lg text-xs cursor-pointer">
+            Importar para Leads
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Ficha Editável (Nome, Telefone, CNPJ + Validador) -->
   <div id="modalCliente" class="fixed inset-0 bg-black/70 backdrop-blur-[2px] hidden items-center justify-center p-4 z-50">
     <div class="modal-caixa rounded-xl w-full max-w-lg p-6 shadow-2xl max-h-[92vh] overflow-y-auto custom-scroll">
       <div class="flex items-center justify-between mb-5 pb-3 border-b border-[#232a3b]">
-        <h2 id="modalTitulo" class="text-base font-semibold text-[#e6ebf2]">Novo Cliente</h2>
+        <h2 id="modalTitulo" class="text-base font-semibold text-[#e6ebf2]">Ficha do Cliente</h2>
         <button onclick="fecharModal()" class="text-[#9aa5b8] hover:text-[#e6ebf2] cursor-pointer p-1">
           <i class="fa-solid fa-xmark"></i>
         </button>
@@ -105,23 +174,47 @@
 
       <form id="formCliente" onsubmit="salvarCliente(event)" class="space-y-4">
         <input type="hidden" id="clienteId" />
+        <input type="hidden" id="cnpjAberturaSalvo" />
+        <input type="hidden" id="cnpjTipoSalvo" />
 
         <div>
-          <label class="block text-xs font-medium text-[#9aa5b8] mb-1.5">Nome completo *</label>
-          <input type="text" id="nome" required placeholder="Ex: Carlos Eduardo Almeida" class="input-crm" />
+          <label class="block text-xs font-medium text-[#9aa5b8] mb-1.5">Nome *</label>
+          <input type="text" id="nome" required placeholder="Nome do cliente" class="input-crm" />
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
-            <label class="block text-xs font-medium text-[#9aa5b8] mb-1.5">WhatsApp *</label>
-            <input type="tel" id="whatsapp" required oninput="mascaraTelefone(this)" placeholder="(11) 99999-9999" maxlength="15" class="input-crm" />
+            <label class="block text-xs font-medium text-[#9aa5b8] mb-1.5">Número de telefone (WhatsApp) *</label>
+            <input type="tel" id="whatsapp" inputmode="tel" required oninput="mascaraTelefone(this)" placeholder="(11) 99999-9999" maxlength="15" class="input-crm" />
           </div>
 
           <div>
-            <label class="block text-xs font-medium text-[#9aa5b8] mb-1.5">E-mail</label>
-            <input type="email" id="email" placeholder="cliente@empresa.com.br" class="input-crm" />
+            <label class="block text-xs font-medium text-[#9aa5b8] mb-1.5">CNPJ</label>
+            <div class="flex items-center gap-1.5">
+              <input
+                type="text"
+                id="cnpj"
+                inputmode="numeric"
+                oninput="aoDigitarCnpjFicha(this)"
+                placeholder="00.000.000/0001-00"
+                maxlength="18"
+                class="input-crm"
+              />
+              <button
+                type="button"
+                id="btnValidarCnpjFicha"
+                onclick="validarCnpjDaFicha()"
+                class="px-3 py-2 rounded-lg text-xs font-medium bg-[#171c28] hover:bg-[#1c2231] text-[#e6ebf2] border border-[#232a3b] cursor-pointer transition shrink-0"
+                title="Validar CNPJ"
+              >
+                <i class="fa-solid fa-magnifying-glass text-emerald-400"></i>
+              </button>
+            </div>
           </div>
         </div>
+
+        <!-- Diagnóstico do CNPJ (Tempo de abertura + Regra 6 meses MEI) -->
+        <div id="boxDiagnosticoCnpj" class="hidden rounded-lg px-3.5 py-2.5 text-xs space-y-1"></div>
 
         <div>
           <label class="block text-xs font-medium text-[#9aa5b8] mb-1.5">Etapa do funil</label>
@@ -155,6 +248,48 @@
           <button type="submit" class="btn-primario font-semibold px-4 py-2 rounded-lg text-xs cursor-pointer">
             Salvar ficha
           </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Modal Separado de Anotações Rápidas / Histórico -->
+  <div id="modalAnotacoes" class="fixed inset-0 bg-black/75 backdrop-blur-[2px] hidden items-center justify-center p-4 z-50">
+    <div class="modal-caixa rounded-xl w-full max-w-md p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3 pb-2.5 border-b border-[#232a3b]">
+        <div class="min-w-0">
+          <h3 id="notaTituloCliente" class="font-semibold text-sm text-[#e6ebf2] truncate">Anotações</h3>
+          <p id="notaSubtituloCliente" class="text-xs text-[#9aa5b8] mt-0.5"></p>
+        </div>
+        <button onclick="fecharModalAnotacoes()" class="text-[#9aa5b8] hover:text-[#e6ebf2] cursor-pointer p-1">
+          <i class="fa-solid fa-xmark"></i>
+        </button>
+      </div>
+
+      <form onsubmit="salvarAnotacaoCliente(event)" class="space-y-4">
+        <input type="hidden" id="notaClienteId" />
+        <div>
+          <label class="block text-xs font-medium text-[#9aa5b8] mb-1.5">Contexto / Histórico do lead</label>
+          <textarea
+            id="notaTextoInput"
+            rows="5"
+            placeholder="Ex: tem MEI há 8 meses, quer hospital São Luiz, 3 vidas: 34, 32 e 4 anos..."
+            class="input-crm resize-none custom-scroll leading-relaxed"
+          ></textarea>
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-[#232a3b]">
+          <button type="button" onclick="limparAnotacaoCliente()" class="text-xs text-rose-400 hover:text-rose-300 cursor-pointer">
+            Limpar nota
+          </button>
+          <div class="flex items-center gap-2">
+            <button type="button" onclick="fecharModalAnotacoes()" class="px-3 py-1.5 rounded-lg text-xs text-[#9aa5b8] hover:text-[#e6ebf2] cursor-pointer">
+              Cancelar
+            </button>
+            <button type="submit" class="btn-primario font-semibold px-3.5 py-1.5 rounded-lg text-xs cursor-pointer">
+              Salvar anotação
+            </button>
+          </div>
         </div>
       </form>
     </div>
@@ -195,6 +330,14 @@
   </div>
 
   <script src="../shared/config.js"></script>
+  <script src="../shared/navbar.js"></script>
+  <script src="./filtros.js"></script>
+  <script src="./anotacoes.js"></script>
   <script src="./script.js"></script>
+  <script>
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => navigator.serviceWorker.register('../sw.js').catch(() => {}));
+    }
+  </script>
 </body>
 </html>

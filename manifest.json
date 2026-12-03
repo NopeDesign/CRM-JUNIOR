@@ -1,0 +1,19 @@
+{
+  "name": "CRM Planos de Saúde",
+  "short_name": "CRM Saúde",
+  "description": "CRM para gestão de leads, follow-up e validação de CNPJ de planos de saúde.",
+  "start_url": "./painel-clientes/",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0c0f14",
+  "theme_color": "#0c0f14",
+  "icons": [
+    {
+      "src": "./shared/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

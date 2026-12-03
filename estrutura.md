@@ -1,17 +1,21 @@
 meu-crm/
-├── index.html               (entrada -> abre painel-clientes/)
+├── index.html
+├── manifest.json
+├── sw.js
 ├── shared/
-│   ├── config.js            (Supabase, status, 10 tentativas, mensagens e CRMUtils)
-│   └── global.css           (variáveis escuras, botões, inputs e scroll)
+│   ├── config.js
+│   ├── global.css       (inclui estilos da navbar desktop e bottom bar mobile)
+│   ├── navbar.js        (NOVO: injeta navegação unificada automaticamente)
+│   └── icon.svg
 ├── painel-clientes/
-│   ├── index.html           (HTML do painel de clientes)
-│   ├── style.css            (CSS específico do painel de clientes)
-│   └── script.js            (JS específico do painel de clientes)
+│   ├── index.html       (atualizado com navbar.js)
+│   ├── style.css
+│   └── script.js
 ├── agenda-retornos/
-│   ├── index.html           (Central de Follow-up do Dia)
-│   ├── style.css            (CSS específico da agenda de retornos)
-│   └── script.js            (Fila do dia, retornos agendados e alerta +24h)
+│   ├── index.html       (atualizado com navbar.js)
+│   ├── style.css
+│   └── script.js
 └── consulta-cnpj/
-    ├── index.html           (Validador MEI e PME por CNPJ)
-    ├── style.css            (CSS específico da consulta de CNPJ)
-    └── script.js            (Consulta BrasilAPI, regra dos 6 meses MEI e QSA)
+    ├── index.html       (atualizado com navbar.js)
+    ├── style.css
+    └── script.js
